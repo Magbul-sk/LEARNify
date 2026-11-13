@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+<title>SOS Signal Duel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@700;800&family=Sora:wght@400;600;700&display=swap">
+<style>
+/* Layout: a night-sea tabletop. Player 2's deck (top) is rotated 180°, the shared 3×3 board sits mid-table, Player 1's deck faces the bottom. */
+:root {
+  --sea: #0b2236;
+  --sea-deep: #051321;
+  --foam: #e8f1f2;
+  --mist: #8fb3c2;
+  --red: #ff5a4e;      /* signal flag red  — Player 1 */
+  --gold: #ffc53d;     /* signal flag gold — Player 2 */
+  --rule: rgba(232, 241, 242, 0.14);
+  --panel: rgba(5, 19, 33, 0.55);
+  --f-display: "Saira Stencil One", "Impact", "Arial Narrow", sans-serif;
+  --f-letter: "Saira", "Arial Black", system-ui, sans-serif;
+  --f-body: "Sora", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --b: min(calc(100vw - 150px), 34vh, 440px);   /* board size, leaving room for the side rails */
+  color-scheme: dark;
+}
+html, body { height: 100%; margin: 0; }
+body {
+  background: radial-gradient(120% 80% at 50% 50%, var(--sea) 0%, var(--sea-deep) 100%);
+  background-color: var(--sea-deep);
+  color: var(--foam);
+  font-family: var(--f-body);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+#waves, #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#confetti { z-index: 20; }
+
+.table {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 10px;
+  box-sizing: border-box;
+}
+
+/* ---------- player decks ---------- */
+.deck {
+  --c: var(--red);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  transition: opacity .35s ease, filter .35s ease;
+}
+.deck.p2 { --c: var(--gold); transform: rotate(180deg); }
+.deck.waiting { opacity: .45; filter: saturate(.6); }
+
+.deck-head {
+  display: flex; align-items: center; justify-content: space-between;
+  width: min(100%, 440px); gap: 12px;
+}
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.flag {
+  width: 30px; height: 22px; border-radius: 2px; flex: none;
+  background: var(--c);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.08);
+}
+.deck.p2 .flag { background: linear-gradient(135deg, var(--gold) 50%, #1d5fa8 50%); }
+.deck.p1 .flag { background: linear-gradient(90deg, var(--red) 0 33%, var(--foam) 33% 66%, var(--red) 66%); }
+.name { font-family: var(--f-display); font-size: clamp(18px, 4.6vw, 24px); letter-spacing: .06em; color: var(--c); }
+.rounds { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--mist); }
+.score {
+  font-family: var(--f-display); font-size: clamp(34px, 9vw, 52px); line-height: 1;
+  color: var(--foam); font-variant-numeric: tabular-nums;
+}
+.score.bump { animation: bump .5s ease; }
+@keyframes bump { 40% { transform: scale(1.35); color: var(--c); } }
+
+.status {
+  min-height: 1.4em; font-size: clamp(13px, 3.4vw, 15px); font-weight: 600;
+  color: var(--mist); text-align: center; letter-spacing: .02em;
+}
+.deck.active .status { color: var(--foam); }
+.status.big { font-family: var(--f-display); font-size: clamp(26px, 7vw, 38px); color: var(--c); font-weight: 400; letter-spacing: .05em; }
+
+.picker { display: flex; gap: 12px; }
+.pick {
+  font-family: var(--f-letter); font-weight: 800;
+  font-size: clamp(26px, 7vw, 34px);
+  width: clamp(64px, 18vw, 84px); height: clamp(56px, 15vw, 70px);
+  border-radius: 14px;
+  border: 2px solid var(--rule);
+  background: var(--panel);
+  color: var(--mist);
+  cursor: pointer;
+  transition: transform .15s ease, background .2s, color .2s, border-color .2s, box-shadow .2s;
+}
+.pick[aria-pressed="true"] {
+  background: var(--c); color: var(--sea-deep); border-color: var(--c);
+  box-shadow: 0 6px 24px -6px var(--c);
+}
+.pick:active { transform: scale(.94); }
+.pick:disabled { cursor: default; }
+.again {
+  font-family: var(--f-body); font-weight: 700; font-size: 15px; letter-spacing: .06em; text-transform: uppercase;
+  padding: 14px 26px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--c); color: var(--sea-deep);
+  box-shadow: 0 8px 28px -8px var(--c);
+}
+.again:active { transform: scale(.96); }
+
+/* ---------- board ---------- */
+.mid { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.side { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.morse {
+  writing-mode: vertical-rl; font-family: var(--f-letter); font-size: 13px; letter-spacing: .35em;
+  color: var(--mist); opacity: .55;
+}
+.morse.lit { animation: lit 1.6s ease; }
+@keyframes lit { 0%,100% { opacity: .55; } 20%,80% { opacity: 1; color: var(--foam); text-shadow: 0 0 12px var(--foam); } }
+.tool {
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 1px solid var(--rule); background: var(--panel); color: var(--mist);
+  display: grid; place-items: center; cursor: pointer;
+}
+.tool svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tool:hover { color: var(--foam); }
+
+.board-wrap {
+  --c: var(--red);
+  position: relative; width: var(--b); max-width: 100%; aspect-ratio: 1;
+  padding: 10px; box-sizing: border-box; border-radius: 22px;
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--c), 0 0 40px -8px var(--c), inset 0 0 40px rgba(0,0,0,.35);
+  transition: box-shadow .4s ease;
+}
+.board-wrap.t2 { --c: var(--gold); }
+.board-wrap.over { box-shadow: 0 0 0 2px var(--rule), inset 0 0 40px rgba(0,0,0,.35); }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; height: 100%; }
+.cell {
+  position: relative; border-radius: 12px; border: 1px solid var(--rule);
+  background: rgba(232,241,242,.04);
+  font-family: var(--f-letter); font-weight: 800; font-size: calc(var(--b) / 4.6); line-height: 1;
+  color: var(--foam); cursor: pointer; display: grid; place-items: center; padding: 0;
+  transition: background .2s;
+}
+.cell:not(:disabled):hover { background: rgba(232,241,242,.09); }
+.cell:disabled { cursor: default; }
+.cell.r { color: var(--red); }
+.cell.g { color: var(--gold); }
+.cell span { display: block; animation: drop .32s cubic-bezier(.2,1.6,.4,1); }
+@keyframes drop { from { transform: scale(.2); opacity: 0; } }
+.cell .ghost { color: var(--foam); opacity: 0; animation: none; transition: opacity .15s; }
+.cell:not(:disabled):hover .ghost { opacity: .14; }
+svg.strikes { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); pointer-events: none; overflow: visible; }
+svg.strikes line { stroke-width: 9; stroke-linecap: round; opacity: .85; stroke-dasharray: 400; stroke-dashoffset: 400; animation: strike .5s ease forwards; }
+@keyframes strike { to { stroke-dashoffset: 0; } }
+
+:focus-visible { outline: 3px solid var(--foam); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+@media (max-height: 560px) {
+  :root { --b: min(calc(100vw - 150px), 30vh, 440px); }
+  .picker .pick { height: 48px; }
+}
+</style>
+
+<canvas id="waves"></canvas>
+
+<main class="table">
+  <section class="deck p2" id="deck1" aria-label="Gold player">
+    <div class="deck-head">
+      <div class="who"><span class="flag"></span><div><div class="name">GOLD</div><div class="rounds" id="rounds1">Rounds won 0</div></div></div>
+      <div class="score" id="score1">0</div>
+    </div>
+    <div class="picker" id="picker1">
+      <button class="pick" data-p="1" data-l="S" id="p1S" aria-pressed="true">S</button>
+      <button class="pick" data-p="1" data-l="O" id="p1O" aria-pressed="false">O</button>
+    </div>
+    <div class="status" id="status1"></div>
+  </section>
+
+  <section class="mid">
+    <div class="side">
+      <div class="morse" aria-hidden="true">··· ——— ···</div>
+      <button class="tool" id="newBtn" title="New round" aria-label="New round"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    </div>
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board" role="grid" aria-label="SOS board"></div>
+      <svg class="strikes" id="strikes" viewBox="0 0 300 300" aria-hidden="true"></svg>
+    </div>
+    <div class="side">
+      <button class="tool" id="muteBtn" title="Sound on" aria-label="Mute sound"><svg viewBox="0 0 24 24" id="muteIcon"></svg></button>
+      <div class="morse" aria-hidden="true">··· ——— ···</div>
+    </div>
+  </section>
+
+  <section class="deck p1" id="deck0" aria-label="Red player">
+    <div class="deck-head">
+      <div class="who"><span class="flag"></span><div><div class="name">RED</div><div class="rounds" id="rounds0">Rounds won 0</div></div></div>
+      <div class="score" id="score0">0</div>
+    </div>
+    <div class="picker" id="picker0">
+      <button class="pick" data-p="0" data-l="S" id="p0S" aria-pressed="true">S</button>
+      <button class="pick" data-p="0" data-l="O" id="p0O" aria-pressed="false">O</button>
+    </div>
+    <div class="status" id="status0"></div>
+  </section>
+</main>
+<canvas id="confetti"></canvas>
+
+<script>
+(function () {
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const COLORS = ["#ff5a4e", "#ffc53d"];
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+
+  let S;
+  function fresh(prev) {
+    const starter = prev ? 1 - prev.starter : 0;  // alternate who opens: the first move is an advantage
+    return {
+      board: Array(9).fill(null), by: Array(9).fill(null),
+      turn: starter, starter, scores: [0, 0], strikes: [],
+      wins: prev ? prev.wins.slice() : [0, 0],
+      pick: prev ? prev.pick.slice() : ["S", "S"],
+      over: false, lastScored: false, muted: prev ? prev.muted : false
+    };
+  }
+
+  /* ---------- sound (Web Audio, no files) ---------- */
+  let ac = null;
+  function audio() {
+    if (S.muted) return null;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended") ac.resume();
+      return ac;
+    } catch (e) { return null; }
+  }
+  function tone(f, at, dur, type, vol) {
+    const c = audio(); if (!c) return;
+    const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  const sfx = {
+    place(l) { tone(l === "S" ? 540 : 400, 0, 0.09, "triangle", 0.18); },
+    score() { [660, 880, 1320].forEach((f, i) => tone(f, i * 0.07, 0.25, "triangle", 0.16)); },
+    win() {
+      // Morse SOS: dot dot dot, dash dash dash, dot dot dot
+      const dot = 0.07; let t = 0;
+      "... --- ...".split("").forEach((ch) => {
+        if (ch === " ") { t += dot * 2; return; }
+        const d = ch === "." ? dot : dot * 3;
+        tone(880, t, d, "square", 0.06); t += d + dot;
+      });
+      t += 0.15;
+      [523.25, 659.25, 783.99].forEach((f, i) => tone(f, t + i * 0.13, 0.35, "triangle", 0.2));
+      const c = t + 0.42;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, c, 1.3, "triangle", 0.12));
+      tone(1046.5, c, 1.3, "sine", 0.1);
+      document.querySelectorAll(".morse").forEach((m) => { m.classList.remove("lit"); void m.offsetWidth; m.classList.add("lit"); });
+    },
+    draw() { [440, 370, 294].forEach((f, i) => tone(f, i * 0.16, 0.3, "sine", 0.16)); }
+  };
+
+  /* ---------- board ---------- */
+  const boardEl = $("board"), strikesEl = $("strikes");
+  for (let i = 0; i < 9; i++) {
+    const b = document.createElement("button");
+    b.className = "cell"; b.id = "cell" + i; b.dataset.i = i;
+    b.addEventListener("click", () => play(i));
+    boardEl.appendChild(b);
+  }
+  document.querySelectorAll(".pick").forEach((b) => b.addEventListener("click", () => {
+    const p = +b.dataset.p; if (S.over) return;
+    S.pick[p] = b.dataset.l; tone(b.dataset.l === "S" ? 700 : 520, 0, 0.05, "sine", 0.08); render();
+  }));
+  $("newBtn").addEventListener("click", () => { S = fresh(S); rebuildPickers(); render(true); });
+  $("muteBtn").addEventListener("click", () => { S.muted = !S.muted; render(); });
+
+  function play(i) {
+    if (S.over || S.board[i]) return;
+    const p = S.turn, letter = S.pick[p];
+    S.board[i] = letter; S.by[i] = p;
+    const made = LINES.filter((l) => l.includes(i) && l.map((k) => S.board[k]).join("") === "SOS");
+    made.forEach((l) => S.strikes.push({ l, p }));
+    S.lastScored = made.length > 0;
+    if (made.length) { S.scores[p] += made.length; sfx.score(); }
+    else { sfx.place(letter); S.turn = 1 - p; }  // scoring earns another move
+    if (S.board.every(Boolean)) finish();
+    render(false, made.length ? p : null);
+  }
+
+  function finish() {
+    S.over = true;
+    const [a, b] = S.scores;
+    S.winner = a === b ? null : (a > b ? 0 : 1);
+    if (S.winner === null) setTimeout(sfx.draw, 350);
+    else { S.wins[S.winner]++; setTimeout(sfx.win, 350); setTimeout(() => confetti(S.winner), 350); }
+  }
+
+  /* ---------- render ---------- */
+  let drawnStrikes = 0;
+  function render(resetStrikes, bumped) {
+    S.board.forEach((v, i) => {
+      const c = $("cell" + i);
+      const want = v ? `<span>${v}</span>` : `<span class="ghost">${S.pick[S.turn]}</span>`;
+      if (c.dataset.v !== (v || "") || !v) { c.innerHTML = want; c.dataset.v = v || ""; }
+      c.className = "cell" + (v ? (S.by[i] === 0 ? " r" : " g") : "");
+      c.disabled = !!v || S.over;
+      const r = Math.floor(i / 3) + 1, col = (i % 3) + 1;
+      c.setAttribute("aria-label", `Row ${r}, column ${col}, ${v || "empty"}`);
+    });
+
+    if (resetStrikes || S.strikes.length < drawnStrikes) { strikesEl.innerHTML = ""; drawnStrikes = 0; }
+    for (; drawnStrikes < S.strikes.length; drawnStrikes++) {
+      const { l, p } = S.strikes[drawnStrikes];
+      const pt = (k) => [50 + (k % 3) * 100, 50 + Math.floor(k / 3) * 100];
+      const [x1, y1] = pt(l[0]), [x2, y2] = pt(l[2]);
+      const dx = (x2 - x1) * 0.12, dy = (y2 - y1) * 0.12;
+      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      ln.setAttribute("x1", x1 - dx); ln.setAttribute("y1", y1 - dy);
+      ln.setAttribute("x2", x2 + dx); ln.setAttribute("y2", y2 + dy);
+      ln.setAttribute("stroke", COLORS[p]);
+      strikesEl.appendChild(ln);
+    }
+
+    const wrap = $("boardWrap");
+    wrap.classList.toggle("t2", S.turn === 1);
+    wrap.classList.toggle("over", S.over);
+
+    [0, 1].forEach((p) => {
+      const deck = $("deck" + p), st = $("status" + p);
+      $("score" + p).textContent = S.scores[p];
+      $("rounds" + p).textContent = "Rounds won " + S.wins[p];
+      if (bumped === p) { const sc = $("score" + p); sc.classList.remove("bump"); void sc.offsetWidth; sc.classList.add("bump"); }
+      const mine = S.turn === p && !S.over;
+      deck.classList.toggle("active", mine);
+      deck.classList.toggle("waiting", !mine && !S.over);
+      ["S", "O"].forEach((l) => {
+        const b = $(`p${p}${l}`); if (!b) return;
+        b.setAttribute("aria-pressed", S.pick[p] === l ? "true" : "false");
+        b.disabled = !mine;
+      });
+
+      const picker = $("picker" + p);
+      if (S.over) {
+        st.className = "status big";
+        st.textContent = S.winner === null ? "Draw" : (S.winner === p ? "You win!" : "They win");
+        picker.innerHTML = `<button class="again" id="again${p}">Play again</button>`;
+        $("again" + p).addEventListener("click", () => { S = fresh(S); rebuildPickers(); render(true); });
+      } else {
+        st.className = "status";
+        if (mine) st.textContent = S.lastScored ? "SOS! Go again" : "Your move: pick a letter, tap a box";
+        else st.textContent = "Waiting for the other player";
+      }
+    });
+
+    $("muteBtn").setAttribute("aria-label", S.muted ? "Turn sound on" : "Mute sound");
+    $("muteBtn").title = S.muted ? "Sound off" : "Sound on";
+    $("muteIcon").innerHTML = S.muted
+      ? '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'
+      : '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>';
+  }
+
+  function rebuildPickers() {
+    [0, 1].forEach((p) => {
+      const picker = $("picker" + p);
+      if (picker.querySelector(".pick")) return;
+      picker.innerHTML = ["S", "O"].map((l) =>
+        `<button class="pick" data-p="${p}" data-l="${l}" id="p${p}${l}" aria-pressed="false">${l}</button>`).join("");
+      picker.querySelectorAll(".pick").forEach((b) => b.addEventListener("click", () => {
+        if (S.over) return; S.pick[p] = b.dataset.l; tone(b.dataset.l === "S" ? 700 : 520, 0, 0.05, "sine", 0.08); render();
+      }));
+    });
+  }
+
+  /* ---------- confetti ---------- */
+  const cf = $("confetti"), cx = cf.getContext("2d");
+  let bits = [], raf = 0;
+  function sizeCanvas(c) { const d = devicePixelRatio || 1; c.width = innerWidth * d; c.height = innerHeight * d; c.getContext("2d").setTransform(d, 0, 0, d, 0, 0); }
+  function confetti(p) {
+    if (reduce) return;
+    sizeCanvas(cf);
+    const r = $("boardWrap").getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+    const dir = p === 0 ? 1 : -1;  // burst toward the winner's side
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9;
+      bits.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v + dir * 3, g: dir * 0.22,
+        w: 6 + Math.random() * 6, h: 3 + Math.random() * 4, r: Math.random() * 6, vr: (Math.random() - .5) * .4,
+        c: Math.random() < .7 ? COLORS[p] : "#e8f1f2", life: 140 + Math.random() * 60 });
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function tick() {
+    cx.clearRect(0, 0, innerWidth, innerHeight);
+    bits = bits.filter((b) => b.life-- > 0);
+    bits.forEach((b) => {
+      b.vx *= 0.985; b.vy = b.vy * 0.985 + b.g; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+      cx.save(); cx.translate(b.x, b.y); cx.rotate(b.r); cx.globalAlpha = Math.min(1, b.life / 40);
+      cx.fillStyle = b.c; cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cx.restore();
+    });
+    raf = bits.length ? requestAnimationFrame(tick) : 0;
+    if (!raf) cx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  /* ---------- ambient waves ---------- */
+  const wv = $("waves"), wx = wv.getContext("2d");
+  function waves(t) {
+    const w = innerWidth, h = innerHeight;
+    wx.clearRect(0, 0, w, h);
+    for (let k = 0; k < 7; k++) {
+      const y0 = h * (k + 0.5) / 7, amp = 6 + k % 3 * 4, len = 160 + k * 30, sp = (k % 2 ? 1 : -1) * 0.00025;
+      wx.beginPath();
+      for (let x = 0; x <= w; x += 8) wx.lineTo(x, y0 + Math.sin(x / len * Math.PI * 2 + t * sp * 6 + k) * amp);
+      wx.strokeStyle = "rgba(143,179,194," + (0.05 + (k % 3) * 0.015) + ")";
+      wx.lineWidth = 1.5; wx.stroke();
+    }
+    if (!reduce) requestAnimationFrame(waves);
+  }
+  addEventListener("resize", () => { sizeCanvas(wv); if (reduce) waves(0); });
+  sizeCanvas(wv); requestAnimationFrame(waves);
+
+  /* ---------- boot ---------- */
+  function start(data) {
+    S = data && data.board ? data : fresh(null);
+    rebuildPickers(); render(true);
+  }
+  window.claude?.hot?.snapshot?.(() => S);
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+
+</body>
+</html>
